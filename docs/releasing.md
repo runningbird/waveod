@@ -49,7 +49,7 @@ Then the public repository (`D:/dev/waveod`, github.com/zxmarcos/waveod):
    `waveod-studio-vX.Y.Z-windows.zip` (waveod Studio without Python: `tools/package_studio.py`, PyInstaller,
    the NAM -> Clone converter built with the static C++ runtime), `waveod-studio-vX.Y.Z-macos.zip` (the same
    built on a macOS runner: the .app for Apple silicon, the pedal's MIDI on CoreMIDI),
-   `waveod-studio-vX.Y.Z-linux-x86_64.AppImage` (the Linux desktop app; GTK 3 and WebKit2GTK 4.0 are host
+   `waveod-studio-vX.Y.Z-linux-x86_64.AppImage` (the Linux desktop app; GTK 3, WebKit2GTK 4.0, and ALSA are host
    dependencies) and `SHA256SUMS.txt` (made by the last job over all of them). It refuses a tag that differs
    from `VERSION`, a build that would not show
    `vX.Y.Z`, or a converter that needs the Visual C++ runtime DLLs. To build an existing tag again: Actions ›

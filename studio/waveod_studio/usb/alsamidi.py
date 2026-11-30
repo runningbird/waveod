@@ -1,0 +1,80 @@
+"""SysEx MIDI over ALSA on Linux, using python-rtmidi."""
+from waveod_studio.usb.midi import PortError, pick
+
+
+def _rtmidi():
+    try:
+        import rtmidi
+    except ImportError as exc:
+        raise RuntimeError('Linux MIDI needs python-rtmidi (install waveod-studio[linux])') from exc
+    return rtmidi
+
+
+def list_ports():
+    """(input names, output names): the ALSA MIDI ports by their RtMidi names"""
+    rtmidi = _rtmidi()
+    midi_in, midi_out = rtmidi.MidiIn(), rtmidi.MidiOut()
+    return midi_in.get_ports(), midi_out.get_ports()
+
+
+class Port:
+    """SysEx in/out on the pedal's ALSA MIDI ports"""
+
+    def __init__(self, want=None):
+        rtmidi = _rtmidi()
+        ins, outs = list_ports()
+        self.in_id, self.out_id = pick(ins, want), pick(outs, want)
+        self.name = outs[self.out_id]
+        self.input, self.output = rtmidi.MidiIn(), rtmidi.MidiOut()
+        self.input_open = self.output_open = False
+        self.partial = bytearray()
+        try:
+            self.input.ignore_types(sysex=False, timing=True, active_sense=True)
+            self.output.open_port(self.out_id)
+            self.output_open = True
+            self.input.open_port(self.in_id)
+            self.input_open = True
+        except Exception as exc:
+            self.close()
+            raise PortError('could not open ALSA MIDI port: %s' % exc) from exc
+
+    def send(self, sysex):
+        try:
+            self.output.send_message(list(bytes(sysex)))
+        except Exception as exc:
+            raise PortError('ALSA MIDI send failed: %s' % exc) from exc
+
+    def receive(self):
+        """Complete SysEx messages received so far"""
+        try:
+            while True:
+                message = self.input.get_message()
+                if message is None:
+                    break
+                self.partial.extend(message[0])
+        except Exception as exc:
+            raise PortError('ALSA MIDI receive failed: %s' % exc) from exc
+        out = []
+        while 0xF7 in self.partial:
+            end = self.partial.index(0xF7)
+            start = self.partial.rfind(0xF0, 0, end)
+            if start >= 0:
+                out.append(bytes(self.partial[start:end + 1]))
+            del self.partial[:end + 1]
+        return out
+
+    def close(self):
+        try:
+            if self.input_open:
+                self.input.close_port()
+                self.input_open = False
+        finally:
+            if self.output_open:
+                self.output.close_port()
+                self.output_open = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()

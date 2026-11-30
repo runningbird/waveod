@@ -10,9 +10,7 @@ Packet:   F0 21 25 4D 50 00 00 cs flag len_lo len_hi off_lo off_hi <2 nibbles pe
 The pedal answers with the same framing; its payloads are LZO1X compressed too (FUN_00030b38).
 """
 import ctypes, struct, sys, time
-
-class PortError(RuntimeError):
-    """the MIDI port itself failed (opening, sending): the pedal may be gone"""
+from .midi import PORT_HINTS, PortError, pick as _pick
 
 
 HDR = bytes([0x21, 0x25, 0x4D, 0x50, 0x00, 0x00])
@@ -199,7 +197,6 @@ class _OUTCAPS(ctypes.Structure):
 
 
 MHDR_DONE = 1
-PORT_HINTS = ('matribox', 'qme', 'sonicake')
 
 
 def _winmm():
@@ -218,18 +215,6 @@ def list_ports():
         if mm.midiOutGetDevCapsW(i, ctypes.byref(c), ctypes.sizeof(c)) == 0:
             outs.append(c.szPname)
     return ins, outs
-
-
-def _pick(names, want):
-    if want is not None:
-        if str(want).isdigit():
-            return int(want)
-        hits = [i for i, n in enumerate(names) if str(want).lower() in n.lower()]
-    else:
-        hits = [i for i, n in enumerate(names) if any(h in n.lower() for h in PORT_HINTS)]
-    if len(hits) != 1:
-        raise RuntimeError('MIDI port not found (%s); available: %s' % (want or '/'.join(PORT_HINTS), names))
-    return hits[0]
 
 
 class Port:
@@ -313,6 +298,8 @@ class Port:
 
 if sys.platform == 'darwin':                        # macOS: the same names on CoreMIDI (usb/coremidi.py)
     from .coremidi import list_ports, Port         # noqa: E402,F401,F811
+elif sys.platform.startswith('linux'):              # Linux: ALSA through python-rtmidi (usb/alsamidi.py)
+    from .alsamidi import list_ports, Port          # noqa: E402,F401,F811
 
 
 def transact(port, cmd, payload=b'', flag=FLAG_DATA, want=None, timeout=8.0, gap=0.04, log=print):

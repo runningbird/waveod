@@ -14,6 +14,7 @@ dependencies = []
 [project.optional-dependencies]
 # the new interface (--web): the page of ui/ in a pywebview window
 web = ["pywebview>=6.2"]
+linux = ["python-rtmidi>=1.5"]
 
 [project.scripts]
 waveod-studio = "waveod_studio.__main__:main"

@@ -4,12 +4,13 @@ The PC app of the waveod firmware (QME-200 / Sonicake Matribox II Pro). It talks
 (0xF, `../src/editor/wv_msgs.c`) and its own preset format (`../src/fw/wv_preset.h`), so it is not limited by
 what the original PC editor knows.
 
-Self-contained: Python 3.10+ and its standard library only (Tkinter; USB MIDI through the Windows multimedia API
-with ctypes, or CoreMIDI on macOS). Releases bring it as an app for Windows, macOS and Linux
-(`tools/package_studio.py`); the Linux build is an x86_64 AppImage and needs GTK 3 and WebKit2GTK 4.0 on the host.
-The new interface (`--web`, below) adds pywebview. The visual kit, the USB MIDI transport and the firmware updater
-started as copies of Matribox Studio's (MIT licence) and live in `waveod_studio/ui` and `waveod_studio/usb`; the
-IBM Plex fonts are under the SIL Open Font License (`waveod_studio/fonts/OFL.txt`).
+The Windows and macOS source app uses Python 3.10+ and its standard library (Tkinter; USB MIDI through the
+Windows multimedia API or CoreMIDI). Linux USB MIDI uses ALSA through `python-rtmidi`. Releases bring the new
+interface as an app for Windows, macOS and Linux (`tools/package_studio.py`); the Linux AppImage needs GTK 3,
+WebKit2GTK 4.0 and ALSA on the host. The new interface (`--web`, below) adds pywebview. The visual kit, the USB
+MIDI transport and the firmware updater started as copies of Matribox Studio's (MIT licence) and live in
+`waveod_studio/ui` and `waveod_studio/usb`; the IBM Plex fonts are under the SIL Open Font License
+(`waveod_studio/fonts/OFL.txt`).
 
 ## Running
 
@@ -25,13 +26,17 @@ latency [L|R|SEND|PRESET]`.
 
 ## Building the Linux AppImage
 
-On Ubuntu 22.04, install Node.js, clang, GTK/WebKit development packages, Python's GTK bindings, PyInstaller,
-pywebview, Pillow, and `appimagetool`. Then, from the repository root:
+On Ubuntu 22.04, install Node.js, clang, `libasound2-dev`, GTK/WebKit development packages, Python's GTK bindings,
+and `appimagetool`. Use a Python environment that can see the system GTK bindings:
 
-    python tools/package_studio.py "dist/waveod-studio-v$(cat VERSION)-linux-x86_64.AppImage"
+    python3 -m venv --system-site-packages .venv-studio
+    .venv-studio/bin/python -m pip install -e 'studio[linux,web]' pyinstaller pillow
+    PATH="$HOME/.local/bin:$PATH" .venv-studio/bin/python tools/package_studio.py \
+      "dist/waveod-studio-v$(cat VERSION)-linux-x86_64.AppImage"
 
 The packager builds the interface and NAM -> Clone converter unless `--keep-ui` or `--clonefit PATH` is supplied.
-The AppImage bundles the app, but the machine running it must have GTK 3 and WebKit2GTK 4.0 installed.
+It packages `python-rtmidi` with the app. The AppImage still needs GTK 3, WebKit2GTK 4.0 and ALSA's `libasound` on
+the machine running it. ALSA must expose the pedal as MIDI input and output ports to the logged-in user.
 
 ## What it does
 

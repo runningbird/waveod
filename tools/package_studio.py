@@ -9,9 +9,9 @@
 4. Windows/macOS zip, or a Linux AppImage with its desktop entry, icon and LEIA-ME.txt.
 
 Needs Node.js (npm), PyInstaller and pywebview in this Python, and clang++ unless --clonefit; on macOS/Linux also
-Pillow. Linux needs appimagetool and GTK 3/WebKit2GTK development packages. The window is WebView2 on Windows
-(part of Windows 10 and 11) and WebKit on macOS/Linux; the pedal's MIDI is winmm or CoreMIDI
-(usb/htmidi.py, usb/coremidi.py). Work files go to work/studio (git-ignored).
+Pillow. Linux also needs appimagetool, python-rtmidi, and GTK 3/WebKit2GTK development packages. The window is
+WebView2 on Windows (part of Windows 10 and 11) and WebKit on macOS/Linux; pedal MIDI is winmm, CoreMIDI, or ALSA
+(usb/htmidi.py). Work files go to work/studio (git-ignored).
 """
 import argparse
 import os
@@ -127,7 +127,7 @@ def main():
     os.makedirs(WORK)
     sep = os.pathsep
     mac = ['--osx-bundle-identifier', 'waveod.studio'] if MAC else []
-    linux = ['--hidden-import=gi', '--hidden-import=webview.platforms.gtk'] if LINUX else []
+    linux = ['--hidden-import=gi', '--hidden-import=webview.platforms.gtk', '--hidden-import=rtmidi'] if LINUX else []
     icon = [] if LINUX else ['--icon', os.path.join(STUDIO, 'packaging', 'waveod-studio.ico')]
     run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--windowed', '--name', NAME, *mac, *linux,
          *icon,
