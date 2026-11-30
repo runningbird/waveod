@@ -6,11 +6,12 @@ import os
 import sys
 import types
 import unittest
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
 
-from waveod_studio.usb import alsamidi, htmidi  # noqa: E402
+from waveod_studio.usb import alsamidi, htmidi, qmeupdate  # noqa: E402
 
 
 class FakeMidiIn:
@@ -113,6 +114,31 @@ class AlsaMidiTests(unittest.TestCase):
             port.send(packet)
             self.assertEqual(port.receive(), [packet])
         self.assertEqual(FakeMidiOut.sent, [list(packet)])
+
+    def test_paces_long_alsa_sysex_writes(self):
+        long_packet = b'\xF0' + bytes(40) + b'\xF7'
+        with alsamidi.Port() as port, patch.object(alsamidi.time, 'sleep') as sleep:
+            port.send(b'\xF0\x7E\x48\x01\xF7')
+            port.send(long_packet)
+        sleep.assert_called_once_with(alsamidi.DATA_SEND_DELAY)
+
+    def test_nak_retry_is_logged_and_delayed(self):
+        sent, logs, delays = [], [], []
+        image = types.SimpleNamespace(sections={loc: b'\0' for loc in qmeupdate.ORDER})
+        updater = qmeupdate.Updater(image, sent.append, log=logs.append, sleep=delays.append)
+        updater.state = qmeupdate.S_DATA
+        updater.loc = qmeupdate.LOC_MCU
+        updater.idx = 0
+        updater.pkt = 1
+        updater.count[qmeupdate.LOC_MCU] = 1
+
+        updater.on_message(qmeupdate.MSG_NAK)
+
+        self.assertEqual(delays, [qmeupdate.NAK_RETRY_DELAY])
+        self.assertEqual(len(sent), 1)
+        self.assertIn('pacote 0', logs[-2])
+        self.assertIn('tentativa 1/', logs[-2])
+        self.assertIn('após 50 ms', logs[-1])
 
     def test_missing_port_reports_available_names(self):
         FakeMidiIn.ports = ['Other input']

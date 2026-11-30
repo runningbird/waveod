@@ -58,6 +58,7 @@ TICK = 0.5                                  # the editor drives the update timer
 QUERY_EVERY, TICKS_MAX = 10, 100
 VERSION_SLEEP = 0.2
 MAX_NAKS = 20                               # the editor resends a NAKed packet forever; we give up instead
+NAK_RETRY_DELAY = 0.05
 
 # states (HTFirmware +0x84)
 S_QUERY, S_LOCATION, S_HEADER, S_DATA, S_SECTION_END, S_MCUID, S_JUMPED, S_FAILED = 0, 1, 2, 3, 4, 5, 7, 9
@@ -259,9 +260,13 @@ class Updater:
             else:
                 self.idle = 1
                 self.naks += 1
-                self.log('NAK no pacote %d de %s: reenviando' % (self.idx, LOC_NAMES[self.loc]))
+                self.log('NAK no pacote %d de %s (tentativa %d/%d)' %
+                         (self.idx, LOC_NAMES[self.loc], self.naks, MAX_NAKS))
                 if self.naks > MAX_NAKS:
                     return self._fail(tr('py.up_naks', naks=self.naks, n=self.idx, section=LOC_NAMES[self.loc]))
+                self.log('reenviando pacote %d de %s após %.0f ms' %
+                         (self.idx, LOC_NAMES[self.loc], NAK_RETRY_DELAY * 1000))
+                self.sleep(NAK_RETRY_DELAY)
             self._data()
         elif st == S_SECTION_END:
             if not is_ack(m):

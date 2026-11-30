@@ -1,5 +1,9 @@
 """SysEx MIDI over ALSA on Linux, using python-rtmidi."""
+import time
+
 from waveod_studio.usb.midi import PortError, pick
+
+DATA_SEND_DELAY = 0.01
 
 
 def _rtmidi():
@@ -57,7 +61,10 @@ class Port:
 
     def send(self, sysex):
         try:
-            self.output.send_message(list(bytes(sysex)))
+            message = bytes(sysex)
+            self.output.send_message(list(message))
+            if len(message) > 32:
+                time.sleep(DATA_SEND_DELAY)
         except Exception as exc:
             raise PortError('ALSA MIDI send failed: %s' % exc) from exc
 
