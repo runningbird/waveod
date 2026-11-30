@@ -5,9 +5,11 @@ The PC app of the waveod firmware (QME-200 / Sonicake Matribox II Pro). It talks
 what the original PC editor knows.
 
 Self-contained: Python 3.10+ and its standard library only (Tkinter; USB MIDI through the Windows multimedia API
-with ctypes, or CoreMIDI on macOS). Releases bring it as an app for Windows and for macOS (`tools/package_studio.py`). The new interface (`--web`, below) adds pywebview. The visual kit, the USB MIDI transport and the firmware updater started as copies of Matribox
-Studio's (MIT licence) and live in `waveod_studio/ui` and `waveod_studio/usb`; the IBM Plex fonts are under the
-SIL Open Font License (`waveod_studio/fonts/OFL.txt`).
+with ctypes, or CoreMIDI on macOS). Releases bring it as an app for Windows, macOS and Linux
+(`tools/package_studio.py`); the Linux build is an x86_64 AppImage and needs GTK 3 and WebKit2GTK 4.0 on the host.
+The new interface (`--web`, below) adds pywebview. The visual kit, the USB MIDI transport and the firmware updater
+started as copies of Matribox Studio's (MIT licence) and live in `waveod_studio/ui` and `waveod_studio/usb`; the
+IBM Plex fonts are under the SIL Open Font License (`waveod_studio/fonts/OFL.txt`).
 
 ## Running
 
@@ -20,6 +22,16 @@ Close the original editor first: the MIDI port is exclusive. The app opens it on
 
 Command line, without the window: `python -m waveod_studio info | list | backup F | restore F | dump F [--all] |
 latency [L|R|SEND|PRESET]`.
+
+## Building the Linux AppImage
+
+On Ubuntu 22.04, install Node.js, clang, GTK/WebKit development packages, Python's GTK bindings, PyInstaller,
+pywebview, Pillow, and `appimagetool`. Then, from the repository root:
+
+    python tools/package_studio.py "dist/waveod-studio-v$(cat VERSION)-linux-x86_64.AppImage"
+
+The packager builds the interface and NAM -> Clone converter unless `--keep-ui` or `--clonefit PATH` is supplied.
+The AppImage bundles the app, but the machine running it must have GTK 3 and WebKit2GTK 4.0 installed.
 
 ## What it does
 

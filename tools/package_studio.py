@@ -1,22 +1,21 @@
-"""waveod Studio as an app that needs no Python, zipped for a release: on Windows a folder with waveod-studio.exe,
-on macOS waveod-studio.app (built on each system: PyInstaller does not cross-build).
+"""waveod Studio as an app that needs no Python: zipped for Windows/macOS, AppImage for Linux.
 
-    python tools/package_studio.py OUT.zip [--clonefit PATH] [--keep-ui]
+    python tools/package_studio.py OUT.zip|OUT.AppImage [--clonefit PATH] [--keep-ui]
 
 1. the interface: studio/ui, npm ci + npm run build -> studio/waveod_studio/web (--keep-ui: the one built already);
 2. the NAM -> Clone converter: tools/clonefit built by tools/wvbuild.py (clang++), or --clonefit an existing one;
 3. PyInstaller: one folder (macOS: an .app), no console, the icon, the interface and the fonts as data, the
    converter beside the app's files (waveod_studio/clonefit.py finds it there);
-4. the zip: waveod-studio/ with the app and LEIA-ME.txt (macOS: made by ditto, which keeps the bundle's links and
-   permissions).
+4. Windows/macOS zip, or a Linux AppImage with its desktop entry, icon and LEIA-ME.txt.
 
-Needs Node.js (npm), PyInstaller and pywebview in this Python, and clang++ unless --clonefit; on macOS also Pillow
-(the icon goes from .ico to .icns). The window is WebView2 on Windows (part of Windows 10 and 11) and WebKit on
-macOS; the pedal's MIDI is winmm or CoreMIDI (usb/htmidi.py, usb/coremidi.py). Work files go to work/studio
-(git-ignored).
+Needs Node.js (npm), PyInstaller and pywebview in this Python, and clang++ unless --clonefit; on macOS/Linux also
+Pillow. Linux needs appimagetool and GTK 3/WebKit2GTK development packages. The window is WebView2 on Windows
+(part of Windows 10 and 11) and WebKit on macOS/Linux; the pedal's MIDI is winmm or CoreMIDI
+(usb/htmidi.py, usb/coremidi.py). Work files go to work/studio (git-ignored).
 """
 import argparse
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -34,6 +33,7 @@ WORK = os.path.join(ROOT, 'work', 'studio')
 NAME = 'waveod-studio'
 
 MAC = sys.platform == 'darwin'
+LINUX = sys.platform.startswith('linux')
 
 README = """waveod Studio {version}
 
@@ -65,6 +65,19 @@ Source, firmware and documentation: https://github.com/zxmarcos/waveod
 MIT licence; the parts from others keep their own terms (THIRD_PARTY.md in the repository).
 """
 
+README_LINUX = """waveod Studio {version} for Linux
+
+Make the file executable and run it (for example: chmod +x waveod-studio-{version}-linux-x86_64.AppImage).
+No Python installation is needed. The desktop needs GTK 3 and WebKit2GTK 4.0 (on Ubuntu, install
+libgtk-3-0 and libwebkit2gtk-4.0-37).
+
+Connect the pedal by USB with the waveod firmware installed; close the stock PC editor first, it holds the
+pedal's MIDI port.
+
+Source, firmware and documentation: https://github.com/zxmarcos/waveod
+MIT licence; the parts from others keep their own terms (THIRD_PARTY.md in the repository).
+"""
+
 
 def run(cmd, **kw):
     print('>', ' '.join(cmd), flush=True)
@@ -86,12 +99,22 @@ def build_ui():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('out', help='the zip to write')
+    ap.add_argument('out', help='the zip or AppImage to write')
     ap.add_argument('--clonefit', help='a converter already built (default: build it with tools/wvbuild.py)')
     ap.add_argument('--keep-ui', action='store_true', help='use the interface built already')
     a = ap.parse_args()
-    if os.name != 'nt' and not MAC:
-        sys.exit('o app é para Windows ou macOS')
+    if os.name != 'nt' and not MAC and not LINUX:
+        sys.exit('waveod Studio packaging supports Windows, macOS and Linux')
+    if LINUX:
+        if platform.machine() != 'x86_64':
+            sys.exit('Linux AppImage packaging currently supports x86_64 only')
+        appimagetool = shutil.which('appimagetool')
+        if not appimagetool:
+            sys.exit('appimagetool not found on PATH')
+        try:
+            from PIL import Image
+        except ImportError:
+            sys.exit('Pillow is required to package the Linux app icon')
     v = version()
 
     if not a.keep_ui:
@@ -104,8 +127,10 @@ def main():
     os.makedirs(WORK)
     sep = os.pathsep
     mac = ['--osx-bundle-identifier', 'waveod.studio'] if MAC else []
-    run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--windowed', '--name', NAME, *mac,
-         '--icon', os.path.join(STUDIO, 'packaging', 'waveod-studio.ico'),
+    linux = ['--hidden-import=gi', '--hidden-import=webview.platforms.gtk'] if LINUX else []
+    icon = [] if LINUX else ['--icon', os.path.join(STUDIO, 'packaging', 'waveod-studio.ico')]
+    run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--windowed', '--name', NAME, *mac, *linux,
+         *icon,
          '--paths', STUDIO,
          '--add-data', '%s%swaveod_studio/web' % (os.path.join(PKG, 'web'), sep),
          '--add-data', '%s%swaveod_studio/fonts' % (os.path.join(PKG, 'fonts'), sep),
@@ -116,6 +141,31 @@ def main():
 
     out = os.path.abspath(a.out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
+    if LINUX:
+        appdir = os.path.join(WORK, 'AppDir')
+        shutil.rmtree(appdir, ignore_errors=True)
+        app = os.path.join(appdir, 'usr', 'lib', NAME)
+        os.makedirs(os.path.dirname(app), exist_ok=True)
+        shutil.copytree(os.path.join(WORK, 'dist', NAME), app)
+        os.makedirs(os.path.join(appdir, 'usr', 'bin'), exist_ok=True)
+        os.symlink('../lib/%s/%s' % (NAME, NAME), os.path.join(appdir, 'usr', 'bin', NAME))
+        with Image.open(os.path.join(STUDIO, 'packaging', 'waveod-studio.ico')) as image:
+            image.convert('RGBA').save(os.path.join(appdir, NAME + '.png'))
+        with open(os.path.join(appdir, NAME + '.desktop'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write('[Desktop Entry]\nType=Application\nName=waveod Studio\nComment=Editor for the waveod guitar pedal\n'
+                    'Exec=AppRun\nIcon=waveod-studio\nCategories=AudioVideo;Audio;\nTerminal=false\n')
+        with open(os.path.join(appdir, 'AppRun'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write('#!/bin/sh\nexec "$APPDIR/usr/bin/%s" "$@"\n' % NAME)
+        os.chmod(os.path.join(appdir, 'AppRun'), 0o755)
+        readme = os.path.join(app, 'LEIA-ME.txt')
+        with open(readme, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(README_LINUX.format(version='v' + v))
+        env = os.environ.copy()
+        env.setdefault('ARCH', 'x86_64')
+        env.setdefault('APPIMAGE_EXTRACT_AND_RUN', '1')
+        run([appimagetool, appdir, out], env=env)
+        print('%s: waveod Studio v%s for Linux, %.1f MB' % (out, v, os.path.getsize(out) / 1e6))
+        return
     if MAC:                                     # waveod-studio/{waveod-studio.app, LEIA-ME.txt}
         stage = os.path.join(WORK, 'zip', NAME)
         os.makedirs(stage)
