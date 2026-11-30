@@ -14,8 +14,18 @@ def _rtmidi():
 def list_ports():
     """(input names, output names): the ALSA MIDI ports by their RtMidi names"""
     rtmidi = _rtmidi()
-    midi_in, midi_out = rtmidi.MidiIn(), rtmidi.MidiOut()
-    return midi_in.get_ports(), midi_out.get_ports()
+    midi_in = midi_out = None
+    try:
+        midi_in = rtmidi.MidiIn()
+        midi_out = rtmidi.MidiOut()
+        return midi_in.get_ports(), midi_out.get_ports()
+    finally:
+        try:
+            if midi_out is not None:
+                midi_out.delete()
+        finally:
+            if midi_in is not None:
+                midi_in.delete()
 
 
 class Port:
@@ -26,17 +36,23 @@ class Port:
         ins, outs = list_ports()
         self.in_id, self.out_id = pick(ins, want), pick(outs, want)
         self.name = outs[self.out_id]
-        self.input, self.output = rtmidi.MidiIn(), rtmidi.MidiOut()
+        self.input = self.output = None
         self.input_open = self.output_open = False
         self.partial = bytearray()
         try:
+            self.input = rtmidi.MidiIn()
+            self.output = rtmidi.MidiOut()
             self.input.ignore_types(sysex=False, timing=True, active_sense=True)
             self.output.open_port(self.out_id)
             self.output_open = True
             self.input.open_port(self.in_id)
             self.input_open = True
         except Exception as exc:
-            self.close()
+            try:
+                self.close()
+            except Exception as cleanup_exc:
+                raise PortError('could not open ALSA MIDI port: %s; cleanup failed: %s' %
+                                (exc, cleanup_exc)) from exc
             raise PortError('could not open ALSA MIDI port: %s' % exc) from exc
 
     def send(self, sysex):
@@ -65,14 +81,24 @@ class Port:
         return out
 
     def close(self):
-        try:
-            if self.input_open:
-                self.input.close_port()
-                self.input_open = False
-        finally:
-            if self.output_open:
-                self.output.close_port()
-                self.output_open = False
+        error = None
+        for attr, opened_attr in (('input', 'input_open'), ('output', 'output_open')):
+            device = getattr(self, attr)
+            if device is None:
+                continue
+            try:
+                if getattr(self, opened_attr):
+                    device.close_port()
+            except Exception as exc:
+                error = error or exc
+            try:
+                device.delete()
+            except Exception as exc:
+                error = error or exc
+            setattr(self, attr, None)
+            setattr(self, opened_attr, False)
+        if error is not None:
+            raise PortError('could not close ALSA MIDI port: %s' % error) from error
 
     def __enter__(self):
         return self
