@@ -115,6 +115,12 @@ def main():
             from PIL import Image
         except ImportError:
             sys.exit('Pillow is required to package the Linux app icon')
+        try:
+            import rtmidi
+        except (ImportError, OSError) as exc:
+            sys.exit('python-rtmidi is missing or could not load in %s: %s\n'
+                     'Install it into this Python with: %s -m pip install -e "studio[linux,web]"'
+                     % (sys.executable, exc, sys.executable))
     v = version()
 
     if not a.keep_ui:

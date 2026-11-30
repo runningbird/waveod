@@ -87,6 +87,11 @@ class AlsaMidiTests(unittest.TestCase):
         finally:
             FakeMidiIn.ports = ['Matribox II PRO MIDI 1']
 
+    def test_missing_rtmidi_explains_how_to_install(self):
+        sys.modules['rtmidi'] = None
+        with self.assertRaisesRegex(RuntimeError, 'could not load python-rtmidi.*studio\\[linux,web\\]'):
+            alsamidi.list_ports()
+
 
 if __name__ == '__main__':
     unittest.main()

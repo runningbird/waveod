@@ -26,8 +26,8 @@ latency [L|R|SEND|PRESET]`.
 
 ## Building the Linux AppImage
 
-On Ubuntu 22.04, install Node.js, clang, `libasound2-dev`, GTK/WebKit development packages, Python's GTK bindings,
-and `appimagetool`. Use a Python environment that can see the system GTK bindings:
+On Ubuntu 22.04, install Node.js, clang, `libasound2-dev`, GTK/WebKit development packages, Python development
+headers and GTK bindings, and `appimagetool`. Use a Python environment that can see the system GTK bindings:
 
     python3 -m venv --system-site-packages .venv-studio
     .venv-studio/bin/python -m pip install -e 'studio[linux,web]' pyinstaller pillow

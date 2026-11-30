@@ -5,8 +5,9 @@ from waveod_studio.usb.midi import PortError, pick
 def _rtmidi():
     try:
         import rtmidi
-    except ImportError as exc:
-        raise RuntimeError('Linux MIDI needs python-rtmidi (install waveod-studio[linux])') from exc
+    except (ImportError, OSError) as exc:
+        raise RuntimeError('Linux MIDI could not load python-rtmidi: %s. Install it and rebuild the AppImage '
+                           '(python -m pip install -e "studio[linux,web]").' % exc) from exc
     return rtmidi
 
 
